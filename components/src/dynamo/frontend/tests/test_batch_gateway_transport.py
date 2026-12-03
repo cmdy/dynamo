@@ -47,14 +47,21 @@ def test_frontend_passes_batch_gateway_explicitly(
         monkeypatch.delenv(name, raising=False)
     parser = argparse.ArgumentParser()
     FrontendArgGroup().add_arguments(parser)
-    config = FrontendConfig.from_cli_args(parser.parse_args([]))
+    config = FrontendConfig.from_cli_args(
+        parser.parse_args(["--dyn-chat-processor", "dynamo"])
+    )
     config.batch_gateway_url = gateway_url
+    config.tool_call_parser = "glm47"
+    config.reasoning_parser = "glm45"
     config.validate()
 
     # Change the environment AFTER parsing: the binding must receive the parsed
     # value (including explicit None), not re-read a different environment value.
     monkeypatch.setenv("DYN_BATCH_GATEWAY_URL", "http://later-environment")
-    processor_flags = argparse.Namespace(tool_call_parser=None, reasoning_parser=None)
+    processor_flags = argparse.Namespace(
+        tool_call_parser=config.tool_call_parser,
+        reasoning_parser=config.reasoning_parser,
+    )
     monkeypatch.setattr(
         frontend, "parse_args", lambda: (config, None, processor_flags, None)
     )
@@ -79,5 +86,7 @@ def test_frontend_passes_batch_gateway_explicitly(
     asyncio.run(run_frontend())
 
     assert entrypoint_args.call_args.kwargs["batch_gateway_url"] == gateway_url
+    assert entrypoint_args.call_args.kwargs["native_tool_call_parser"] == "glm47"
+    assert entrypoint_args.call_args.kwargs["native_reasoning_parser"] == "glm45"
     assert os.environ["DYN_BATCH_GATEWAY_URL"] == "http://later-environment"
     assert run_input.call_args.args[1] == "http"
